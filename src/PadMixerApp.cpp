@@ -36,6 +36,7 @@
 #include "crosspad/pad/IPadMix.hpp"
 #include "crosspad/pad/PadManager.hpp"
 #include "crosspad/platform/PlatformServices.hpp"
+#include "crosspad-gui/components/power_gesture.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 
 #include "lvgl.h"
@@ -238,12 +239,11 @@ void tick_cb(lv_timer_t*)
     select_channel(hit);
 }
 
-// Closing the app from inside the app. Never call destroyApp() straight from
-// an event callback: it deletes the widget tree this very event belongs to.
-void back_cb(lv_event_t* e)
+// Back on the screen is the power click's back: to the app this one was opened
+// from -- Arrange's track menu, its song playing on -- or home.
+void back_cb(lv_event_t*)
 {
-    auto* app = static_cast<App*>(lv_event_get_user_data(e));
-    if (app) app->destroyAppAsync();
+    crosspad_gui::powerBack();
 }
 
 lv_obj_t* make_fader(lv_obj_t* parent, int idx, int32_t max, int32_t value)
@@ -338,7 +338,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     lv_obj_t* backBtn = lv_button_create(bar);
     lv_obj_set_size(backBtn, 48, 20);
     lv_obj_set_style_pad_all(backBtn, 0, 0);
-    lv_obj_add_event_cb(backBtn, back_cb, LV_EVENT_CLICKED, app);
+    lv_obj_add_event_cb(backBtn, back_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_t* backLabel = lv_label_create(backBtn);
     lv_label_set_text(backLabel, LV_SYMBOL_LEFT " Back");
     lv_obj_set_style_text_font(backLabel, &lv_font_montserrat_10, 0);
