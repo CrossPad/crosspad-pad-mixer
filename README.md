@@ -44,3 +44,12 @@ stays yours.
 ## License
 
 GPL-3.0-or-later — see [LICENSE](LICENSE).
+
+## Changelog
+
+- **0.3.1**: fix: Back goes where the power click does
+- **0.3.0**: a meter beside each fader
+- **0.2.2**: maintenance
+- **0.2.1**: fix: a fader in the encoder's hand keeps the focus
+- **0.2.0**: sixteen pad faders that follow a kit swap
+- **0.1.0**: first version
