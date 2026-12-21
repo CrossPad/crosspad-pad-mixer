@@ -20,6 +20,7 @@
  */
 
 #include "crosspad-pad-mixer/PadMixerApp.hpp"
+#include "crosspad-gui/design/cp_scale.h"
 #include "crosspad-pad-mixer/PadMixerPadLogic.hpp"
 
 // `class App` lives in a different header per platform, but both derive from
@@ -249,26 +250,26 @@ void back_cb(lv_event_t*)
 lv_obj_t* make_fader(lv_obj_t* parent, int idx, int32_t max, int32_t value)
 {
     lv_obj_t* f = lv_slider_create(parent);
-    lv_obj_set_width(f, 3);
+    lv_obj_set_width(f, CP_S(3));
     lv_obj_set_flex_grow(f, 1);
     lv_slider_set_range(f, 0, max);
     lv_slider_set_value(f, value, LV_ANIM_OFF);
 
     lv_obj_set_style_bg_color(f, kTrack, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(f, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(f, 1, LV_PART_MAIN);
+    lv_obj_set_style_radius(f, CP_S(1), LV_PART_MAIN);
     lv_obj_set_style_pad_all(f, 0, LV_PART_MAIN);
     lv_obj_set_style_bg_color(f, kFill, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(f, 1, LV_PART_INDICATOR);
+    lv_obj_set_style_radius(f, CP_S(1), LV_PART_INDICATOR);
 
     // The cap: the knob grows from the 3 px track by its padding, 5 a side
     // and 3 top and bottom -> 13 x 9, flat like a console fader's.
     lv_obj_set_style_bg_color(f, kCap, LV_PART_KNOB);
-    lv_obj_set_style_radius(f, 1, LV_PART_KNOB);
-    lv_obj_set_style_pad_left(f, 5, LV_PART_KNOB);
-    lv_obj_set_style_pad_right(f, 5, LV_PART_KNOB);
-    lv_obj_set_style_pad_top(f, 3, LV_PART_KNOB);
-    lv_obj_set_style_pad_bottom(f, 3, LV_PART_KNOB);
+    lv_obj_set_style_radius(f, CP_S(1), LV_PART_KNOB);
+    lv_obj_set_style_pad_left(f, CP_S(5), LV_PART_KNOB);
+    lv_obj_set_style_pad_right(f, CP_S(5), LV_PART_KNOB);
+    lv_obj_set_style_pad_top(f, CP_S(3), LV_PART_KNOB);
+    lv_obj_set_style_pad_bottom(f, CP_S(3), LV_PART_KNOB);
     lv_obj_set_style_shadow_width(f, 0, LV_PART_KNOB);
     lv_obj_set_style_bg_color(f, kAccent, (lv_style_selector_t)LV_PART_KNOB | LV_STATE_FOCUSED);
     lv_obj_set_style_bg_color(f, kAccent, (lv_style_selector_t)LV_PART_KNOB | LV_STATE_EDITED);
@@ -276,7 +277,7 @@ lv_obj_t* make_fader(lv_obj_t* parent, int idx, int32_t max, int32_t value)
 
     // A 3 px target is not something a finger finds; widen the touch area to
     // the strip.
-    lv_obj_set_ext_click_area(f, 8);
+    lv_obj_set_ext_click_area(f, CP_S(8));
 
     lv_obj_add_event_cb(f, fader_changed_cb, LV_EVENT_VALUE_CHANGED, (void*)(intptr_t)idx);
     lv_obj_add_event_cb(f, fader_focused_cb, LV_EVENT_FOCUSED, (void*)(intptr_t)idx);
@@ -290,8 +291,8 @@ lv_obj_t* make_meter(lv_obj_t* lane)
     lv_obj_t* m = lv_bar_create(lane);
     lv_obj_add_flag(m, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_remove_flag(m, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(m, 2, LV_PCT(100));
-    lv_obj_align(m, LV_ALIGN_RIGHT_MID, -1, 0);
+    lv_obj_set_size(m, CP_S(2), LV_PCT(100));
+    lv_obj_align(m, LV_ALIGN_RIGHT_MID, CP_S(-1), 0);
     lv_bar_set_range(m, 0, kMeterSteps);
     lv_bar_set_value(m, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(m, kTrack, LV_PART_MAIN);
@@ -317,8 +318,8 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     lv_obj_set_style_bg_color(s_root, kBg, 0);
     lv_obj_set_style_border_width(s_root, 0, 0);
     lv_obj_set_style_radius(s_root, 0, 0);
-    lv_obj_set_style_pad_all(s_root, 2, 0);
-    lv_obj_set_style_pad_row(s_root, 2, 0);
+    lv_obj_set_style_pad_all(s_root, CP_S(2), 0);
+    lv_obj_set_style_pad_row(s_root, CP_S(2), 0);
     lv_obj_set_flex_flow(s_root, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(s_root, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -328,15 +329,15 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     // -- title bar: the way out, and whose pads these are --
     lv_obj_t* bar = lv_obj_create(s_root);
     lv_obj_remove_style_all(bar);
-    lv_obj_set_size(bar, LV_PCT(100), 22);
-    lv_obj_set_style_pad_column(bar, 6, 0);
+    lv_obj_set_size(bar, LV_PCT(100), CP_S(22));
+    lv_obj_set_style_pad_column(bar, CP_S(6), 0);
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t* backBtn = lv_button_create(bar);
-    lv_obj_set_size(backBtn, 48, 20);
+    lv_obj_set_size(backBtn, CP_S(48), CP_S(20));
     lv_obj_set_style_pad_all(backBtn, 0, 0);
     lv_obj_add_event_cb(backBtn, back_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_t* backLabel = lv_label_create(backBtn);
@@ -358,7 +359,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     lv_obj_remove_style_all(console);
     lv_obj_set_width(console, LV_PCT(100));
     lv_obj_set_flex_grow(console, 1);
-    lv_obj_set_style_pad_column(console, 1, 0);
+    lv_obj_set_style_pad_column(console, CP_S(1), 0);
     lv_obj_set_flex_flow(console, LV_FLEX_FLOW_ROW);
     lv_obj_remove_flag(console, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -372,9 +373,9 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
         lv_obj_set_flex_grow(ch.strip, 1);
         lv_obj_set_style_bg_color(ch.strip, kStrip, 0);
         lv_obj_set_style_bg_opa(ch.strip, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(ch.strip, 2, 0);
-        lv_obj_set_style_pad_ver(ch.strip, 3, 0);
-        lv_obj_set_style_pad_row(ch.strip, 3, 0);
+        lv_obj_set_style_radius(ch.strip, CP_S(2), 0);
+        lv_obj_set_style_pad_ver(ch.strip, CP_S(3), 0);
+        lv_obj_set_style_pad_row(ch.strip, CP_S(3), 0);
         lv_obj_set_flex_flow(ch.strip, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(ch.strip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
@@ -394,7 +395,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
         lv_obj_remove_style_all(lane);
         lv_obj_set_width(lane, LV_PCT(100));
         lv_obj_set_flex_grow(lane, 1);
-        lv_obj_set_style_pad_ver(lane, 5, 0);
+        lv_obj_set_style_pad_ver(lane, CP_S(5), 0);
         lv_obj_set_flex_flow(lane, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(lane, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
