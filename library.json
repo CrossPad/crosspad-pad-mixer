@@ -1,12 +1,12 @@
 {
     "name": "crosspad-pad-mixer",
-    "version": "0.3.1",
+    "version": "0.4.0",
     "license": "GPL-3.0-or-later",
     "description": "Sixteen faders, one per pad",
     "keywords": ["crosspad", "pad-mixer", "lvgl", "pad"],
     "dependencies": {
         "crosspad-core": ">=2.22.0,<3.0.0",
-        "crosspad-gui": ">=2.1.0,<3.0.0"
+        "crosspad-gui": ">=2.25.0,<3.0.0"
     },
     "build": {
         "appLibrary": true
