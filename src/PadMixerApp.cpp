@@ -157,6 +157,9 @@ void fader_changed_cb(lv_event_t* e)
 
 void fader_focused_cb(lv_event_t* e)
 {
+    // The default group refocuses a neighbour while the screen is being
+    // deleted, after PadMixer_destroy() has let the channels go.
+    if (!s_root) return;
     select_channel((int)(intptr_t)lv_event_get_user_data(e));
 }
 
