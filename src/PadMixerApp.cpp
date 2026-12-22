@@ -21,6 +21,7 @@
 
 #include "crosspad-pad-mixer/PadMixerApp.hpp"
 #include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-pad-mixer/PadMixerPadLogic.hpp"
 
 // `class App` lives in a different header per platform, but both derive from
@@ -50,13 +51,6 @@
 // with a pointer. Snapshot whichever group was active before the app opened and
 // restore that, rather than a global launcher group that goes stale whenever the
 // launcher is rebuilt.
-#ifdef ESP_PLATFORM
-extern "C" {
-  extern lv_indev_t* indev_encoderTop;
-}
-#define PAD_MIXER_USE_ENCODER 1
-#endif
-
 namespace {
 
 constexpr int kChannels = 16;
@@ -106,10 +100,7 @@ int s_selected = -1;
 
 std::shared_ptr<PadMixerPadLogic> s_padLogic;
 
-#ifdef PAD_MIXER_USE_ENCODER
 lv_group_t* s_encGroup = nullptr;
-lv_group_t* s_prevEncGroup = nullptr;
-#endif
 
 crosspad::KitInfo* current_kit()
 {
@@ -234,12 +225,10 @@ void tick_cb(lv_timer_t*)
     if (!s_padLogic) return;
     const int hit = s_padLogic->takeHitPad();
     if (hit < 0 || hit >= kChannels) return;
-#ifdef PAD_MIXER_USE_ENCODER
     // A fader being turned keeps the focus: the hit is dropped, not queued.
     if (s_encGroup && lv_group_get_editing(s_encGroup)) return;
     // Through the group, so the encoder then turns the fader that was hit.
     if (s_encGroup) { lv_group_focus_obj(s_ch[hit].fader); return; }
-#endif
     select_channel(hit);
 }
 
@@ -310,11 +299,7 @@ lv_obj_t* make_meter(lv_obj_t* lane)
 
 lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
 {
-#ifdef PAD_MIXER_USE_ENCODER
-    if (indev_encoderTop) s_prevEncGroup = lv_indev_get_group(indev_encoderTop);
-    if (!s_encGroup) s_encGroup = lv_group_create();
-    if (indev_encoderTop) lv_indev_set_group(indev_encoderTop, s_encGroup);
-#endif
+    s_encGroup = crosspad_gui::nav_group_open();
 
     s_root = lv_obj_create(parent);
     lv_obj_set_size(s_root, LV_PCT(100), LV_PCT(100));
@@ -353,9 +338,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     lv_obj_set_flex_grow(s_title, 1);
     lv_label_set_long_mode(s_title, LV_LABEL_LONG_DOT);
 
-#ifdef PAD_MIXER_USE_ENCODER
     if (s_encGroup) lv_group_add_obj(s_encGroup, backBtn);
-#endif
 
     // -- the console: sixteen strips sharing the width evenly --
     lv_obj_t* console = lv_obj_create(s_root);
@@ -413,9 +396,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
                                     pad ? lv_color_hex(pad->color) : kText, 0);
         lv_label_set_text_fmt(ch.number, "%d", i + 1);
 
-#ifdef PAD_MIXER_USE_ENCODER
         if (s_encGroup) lv_group_add_obj(s_encGroup, ch.fader);
-#endif
     }
 
     // -- pad logic --
@@ -427,9 +408,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
         crosspad::getPadManager().registerPadLogic("PadMixer", s_padLogic);
     }
 
-#ifdef PAD_MIXER_USE_ENCODER
     if (s_encGroup) lv_group_focus_obj(backBtn);
-#endif
 
     sync_from_kit();
     if (auto* mix = crosspad::getPlatformServices().padMix) mix->setMetering(true);
@@ -438,19 +417,9 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     if (app) {
         app->setOnShow([](lv_obj_t*) {
             if (s_timer) lv_timer_resume(s_timer);
-#ifdef PAD_MIXER_USE_ENCODER
-            if (indev_encoderTop && s_encGroup) {
-                lv_indev_set_group(indev_encoderTop, s_encGroup);
-            }
-#endif
         });
         app->setOnHide([](lv_obj_t*) {
             if (s_timer) lv_timer_pause(s_timer);
-#ifdef PAD_MIXER_USE_ENCODER
-            if (indev_encoderTop && s_prevEncGroup) {
-                lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-            }
-#endif
         });
     }
 
@@ -470,18 +439,7 @@ void PadMixer_destroy(lv_obj_t* root)
     s_title = nullptr;
     s_kitPath.clear();
 
-#ifdef PAD_MIXER_USE_ENCODER
-    // Hand navigation back before the group dies, or the launcher comes back
-    // unnavigable and only a reboot fixes it.
-    if (indev_encoderTop && s_prevEncGroup) {
-        lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-    }
-    if (s_encGroup) {
-        lv_group_delete(s_encGroup);
-        s_encGroup = nullptr;
-    }
-    s_prevEncGroup = nullptr;
-#endif
+    crosspad_gui::nav_group_close(s_encGroup);
 
     if (root) lv_obj_delete_async(root);
 }
