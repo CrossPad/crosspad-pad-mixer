@@ -20,6 +20,8 @@
  */
 
 #include "crosspad-pad-mixer/PadMixerApp.hpp"
+#include "crosspad-gui/design/cp_scale.h"
+#include "crosspad-gui/components/nav_group.h"
 #include "crosspad-pad-mixer/PadMixerPadLogic.hpp"
 
 // `class App` lives in a different header per platform, but both derive from
@@ -49,13 +51,6 @@
 // with a pointer. Snapshot whichever group was active before the app opened and
 // restore that, rather than a global launcher group that goes stale whenever the
 // launcher is rebuilt.
-#ifdef ESP_PLATFORM
-extern "C" {
-  extern lv_indev_t* indev_encoderTop;
-}
-#define PAD_MIXER_USE_ENCODER 1
-#endif
-
 namespace {
 
 constexpr int kChannels = 16;
@@ -105,10 +100,7 @@ int s_selected = -1;
 
 std::shared_ptr<PadMixerPadLogic> s_padLogic;
 
-#ifdef PAD_MIXER_USE_ENCODER
 lv_group_t* s_encGroup = nullptr;
-lv_group_t* s_prevEncGroup = nullptr;
-#endif
 
 crosspad::KitInfo* current_kit()
 {
@@ -156,6 +148,9 @@ void fader_changed_cb(lv_event_t* e)
 
 void fader_focused_cb(lv_event_t* e)
 {
+    // The default group refocuses a neighbour while the screen is being
+    // deleted, after PadMixer_destroy() has let the channels go.
+    if (!s_root) return;
     select_channel((int)(intptr_t)lv_event_get_user_data(e));
 }
 
@@ -230,12 +225,10 @@ void tick_cb(lv_timer_t*)
     if (!s_padLogic) return;
     const int hit = s_padLogic->takeHitPad();
     if (hit < 0 || hit >= kChannels) return;
-#ifdef PAD_MIXER_USE_ENCODER
     // A fader being turned keeps the focus: the hit is dropped, not queued.
     if (s_encGroup && lv_group_get_editing(s_encGroup)) return;
     // Through the group, so the encoder then turns the fader that was hit.
     if (s_encGroup) { lv_group_focus_obj(s_ch[hit].fader); return; }
-#endif
     select_channel(hit);
 }
 
@@ -249,34 +242,33 @@ void back_cb(lv_event_t*)
 lv_obj_t* make_fader(lv_obj_t* parent, int idx, int32_t max, int32_t value)
 {
     lv_obj_t* f = lv_slider_create(parent);
-    lv_obj_set_width(f, 3);
+    lv_obj_set_width(f, CP_S(3));
     lv_obj_set_flex_grow(f, 1);
     lv_slider_set_range(f, 0, max);
     lv_slider_set_value(f, value, LV_ANIM_OFF);
 
     lv_obj_set_style_bg_color(f, kTrack, LV_PART_MAIN);
     lv_obj_set_style_bg_opa(f, LV_OPA_COVER, LV_PART_MAIN);
-    lv_obj_set_style_radius(f, 1, LV_PART_MAIN);
+    lv_obj_set_style_radius(f, CP_S(1), LV_PART_MAIN);
     lv_obj_set_style_pad_all(f, 0, LV_PART_MAIN);
     lv_obj_set_style_bg_color(f, kFill, LV_PART_INDICATOR);
-    lv_obj_set_style_radius(f, 1, LV_PART_INDICATOR);
+    lv_obj_set_style_radius(f, CP_S(1), LV_PART_INDICATOR);
 
     // The cap: the knob grows from the 3 px track by its padding, 5 a side
     // and 3 top and bottom -> 13 x 9, flat like a console fader's.
     lv_obj_set_style_bg_color(f, kCap, LV_PART_KNOB);
-    lv_obj_set_style_radius(f, 1, LV_PART_KNOB);
-    lv_obj_set_style_pad_left(f, 5, LV_PART_KNOB);
-    lv_obj_set_style_pad_right(f, 5, LV_PART_KNOB);
-    lv_obj_set_style_pad_top(f, 3, LV_PART_KNOB);
-    lv_obj_set_style_pad_bottom(f, 3, LV_PART_KNOB);
+    lv_obj_set_style_radius(f, CP_S(1), LV_PART_KNOB);
+    lv_obj_set_style_pad_left(f, CP_S(5), LV_PART_KNOB);
+    lv_obj_set_style_pad_right(f, CP_S(5), LV_PART_KNOB);
+    lv_obj_set_style_pad_top(f, CP_S(3), LV_PART_KNOB);
+    lv_obj_set_style_pad_bottom(f, CP_S(3), LV_PART_KNOB);
     lv_obj_set_style_shadow_width(f, 0, LV_PART_KNOB);
     lv_obj_set_style_bg_color(f, kAccent, (lv_style_selector_t)LV_PART_KNOB | LV_STATE_FOCUSED);
     lv_obj_set_style_bg_color(f, kAccent, (lv_style_selector_t)LV_PART_KNOB | LV_STATE_EDITED);
-    lv_obj_set_style_outline_width(f, 0, LV_STATE_FOCUS_KEY);
 
     // A 3 px target is not something a finger finds; widen the touch area to
     // the strip.
-    lv_obj_set_ext_click_area(f, 8);
+    lv_obj_set_ext_click_area(f, CP_S(8));
 
     lv_obj_add_event_cb(f, fader_changed_cb, LV_EVENT_VALUE_CHANGED, (void*)(intptr_t)idx);
     lv_obj_add_event_cb(f, fader_focused_cb, LV_EVENT_FOCUSED, (void*)(intptr_t)idx);
@@ -290,8 +282,8 @@ lv_obj_t* make_meter(lv_obj_t* lane)
     lv_obj_t* m = lv_bar_create(lane);
     lv_obj_add_flag(m, LV_OBJ_FLAG_IGNORE_LAYOUT);
     lv_obj_remove_flag(m, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_set_size(m, 2, LV_PCT(100));
-    lv_obj_align(m, LV_ALIGN_RIGHT_MID, -1, 0);
+    lv_obj_set_size(m, CP_S(2), LV_PCT(100));
+    lv_obj_align(m, LV_ALIGN_RIGHT_MID, CP_S(-1), 0);
     lv_bar_set_range(m, 0, kMeterSteps);
     lv_bar_set_value(m, 0, LV_ANIM_OFF);
     lv_obj_set_style_bg_color(m, kTrack, LV_PART_MAIN);
@@ -306,19 +298,15 @@ lv_obj_t* make_meter(lv_obj_t* lane)
 
 lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
 {
-#ifdef PAD_MIXER_USE_ENCODER
-    if (indev_encoderTop) s_prevEncGroup = lv_indev_get_group(indev_encoderTop);
-    if (!s_encGroup) s_encGroup = lv_group_create();
-    if (indev_encoderTop) lv_indev_set_group(indev_encoderTop, s_encGroup);
-#endif
+    s_encGroup = crosspad_gui::nav_group_open();
 
     s_root = lv_obj_create(parent);
     lv_obj_set_size(s_root, LV_PCT(100), LV_PCT(100));
     lv_obj_set_style_bg_color(s_root, kBg, 0);
     lv_obj_set_style_border_width(s_root, 0, 0);
     lv_obj_set_style_radius(s_root, 0, 0);
-    lv_obj_set_style_pad_all(s_root, 2, 0);
-    lv_obj_set_style_pad_row(s_root, 2, 0);
+    lv_obj_set_style_pad_all(s_root, CP_S(2), 0);
+    lv_obj_set_style_pad_row(s_root, CP_S(2), 0);
     lv_obj_set_flex_flow(s_root, LV_FLEX_FLOW_COLUMN);
     lv_obj_remove_flag(s_root, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -328,15 +316,15 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     // -- title bar: the way out, and whose pads these are --
     lv_obj_t* bar = lv_obj_create(s_root);
     lv_obj_remove_style_all(bar);
-    lv_obj_set_size(bar, LV_PCT(100), 22);
-    lv_obj_set_style_pad_column(bar, 6, 0);
+    lv_obj_set_size(bar, LV_PCT(100), CP_S(22));
+    lv_obj_set_style_pad_column(bar, CP_S(6), 0);
     lv_obj_set_flex_flow(bar, LV_FLEX_FLOW_ROW);
     lv_obj_set_flex_align(bar, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                           LV_FLEX_ALIGN_CENTER);
     lv_obj_remove_flag(bar, LV_OBJ_FLAG_SCROLLABLE);
 
     lv_obj_t* backBtn = lv_button_create(bar);
-    lv_obj_set_size(backBtn, 48, 20);
+    lv_obj_set_size(backBtn, CP_S(48), CP_S(20));
     lv_obj_set_style_pad_all(backBtn, 0, 0);
     lv_obj_add_event_cb(backBtn, back_cb, LV_EVENT_CLICKED, nullptr);
     lv_obj_t* backLabel = lv_label_create(backBtn);
@@ -349,16 +337,14 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     lv_obj_set_flex_grow(s_title, 1);
     lv_label_set_long_mode(s_title, LV_LABEL_LONG_DOT);
 
-#ifdef PAD_MIXER_USE_ENCODER
     if (s_encGroup) lv_group_add_obj(s_encGroup, backBtn);
-#endif
 
     // -- the console: sixteen strips sharing the width evenly --
     lv_obj_t* console = lv_obj_create(s_root);
     lv_obj_remove_style_all(console);
     lv_obj_set_width(console, LV_PCT(100));
     lv_obj_set_flex_grow(console, 1);
-    lv_obj_set_style_pad_column(console, 1, 0);
+    lv_obj_set_style_pad_column(console, CP_S(1), 0);
     lv_obj_set_flex_flow(console, LV_FLEX_FLOW_ROW);
     lv_obj_remove_flag(console, LV_OBJ_FLAG_SCROLLABLE);
 
@@ -372,9 +358,9 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
         lv_obj_set_flex_grow(ch.strip, 1);
         lv_obj_set_style_bg_color(ch.strip, kStrip, 0);
         lv_obj_set_style_bg_opa(ch.strip, LV_OPA_COVER, 0);
-        lv_obj_set_style_radius(ch.strip, 2, 0);
-        lv_obj_set_style_pad_ver(ch.strip, 3, 0);
-        lv_obj_set_style_pad_row(ch.strip, 3, 0);
+        lv_obj_set_style_radius(ch.strip, CP_S(2), 0);
+        lv_obj_set_style_pad_ver(ch.strip, CP_S(3), 0);
+        lv_obj_set_style_pad_row(ch.strip, CP_S(3), 0);
         lv_obj_set_flex_flow(ch.strip, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(ch.strip, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
@@ -394,7 +380,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
         lv_obj_remove_style_all(lane);
         lv_obj_set_width(lane, LV_PCT(100));
         lv_obj_set_flex_grow(lane, 1);
-        lv_obj_set_style_pad_ver(lane, 5, 0);
+        lv_obj_set_style_pad_ver(lane, CP_S(5), 0);
         lv_obj_set_flex_flow(lane, LV_FLEX_FLOW_COLUMN);
         lv_obj_set_flex_align(lane, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER,
                               LV_FLEX_ALIGN_CENTER);
@@ -409,9 +395,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
                                     pad ? lv_color_hex(pad->color) : kText, 0);
         lv_label_set_text_fmt(ch.number, "%d", i + 1);
 
-#ifdef PAD_MIXER_USE_ENCODER
         if (s_encGroup) lv_group_add_obj(s_encGroup, ch.fader);
-#endif
     }
 
     // -- pad logic --
@@ -423,9 +407,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
         crosspad::getPadManager().registerPadLogic("PadMixer", s_padLogic);
     }
 
-#ifdef PAD_MIXER_USE_ENCODER
     if (s_encGroup) lv_group_focus_obj(backBtn);
-#endif
 
     sync_from_kit();
     if (auto* mix = crosspad::getPlatformServices().padMix) mix->setMetering(true);
@@ -434,19 +416,9 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     if (app) {
         app->setOnShow([](lv_obj_t*) {
             if (s_timer) lv_timer_resume(s_timer);
-#ifdef PAD_MIXER_USE_ENCODER
-            if (indev_encoderTop && s_encGroup) {
-                lv_indev_set_group(indev_encoderTop, s_encGroup);
-            }
-#endif
         });
         app->setOnHide([](lv_obj_t*) {
             if (s_timer) lv_timer_pause(s_timer);
-#ifdef PAD_MIXER_USE_ENCODER
-            if (indev_encoderTop && s_prevEncGroup) {
-                lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-            }
-#endif
         });
     }
 
@@ -466,18 +438,7 @@ void PadMixer_destroy(lv_obj_t* root)
     s_title = nullptr;
     s_kitPath.clear();
 
-#ifdef PAD_MIXER_USE_ENCODER
-    // Hand navigation back before the group dies, or the launcher comes back
-    // unnavigable and only a reboot fixes it.
-    if (indev_encoderTop && s_prevEncGroup) {
-        lv_indev_restore_group(indev_encoderTop, s_prevEncGroup);
-    }
-    if (s_encGroup) {
-        lv_group_delete(s_encGroup);
-        s_encGroup = nullptr;
-    }
-    s_prevEncGroup = nullptr;
-#endif
+    crosspad_gui::nav_group_close(s_encGroup);
 
     if (root) lv_obj_delete_async(root);
 }
