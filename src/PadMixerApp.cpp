@@ -265,7 +265,6 @@ lv_obj_t* make_fader(lv_obj_t* parent, int idx, int32_t max, int32_t value)
     lv_obj_set_style_shadow_width(f, 0, LV_PART_KNOB);
     lv_obj_set_style_bg_color(f, kAccent, (lv_style_selector_t)LV_PART_KNOB | LV_STATE_FOCUSED);
     lv_obj_set_style_bg_color(f, kAccent, (lv_style_selector_t)LV_PART_KNOB | LV_STATE_EDITED);
-    lv_obj_set_style_outline_width(f, 0, LV_STATE_FOCUS_KEY);
 
     // A 3 px target is not something a finger finds; widen the touch area to
     // the strip.
