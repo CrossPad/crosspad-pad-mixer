@@ -419,6 +419,10 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     lv_obj_set_style_pad_column(console, CP_S(1), 0);
     lv_obj_set_flex_flow(console, LV_FLEX_FLOW_ROW);
     lv_obj_remove_flag(console, LV_OBJ_FLAG_SCROLLABLE);
+    /* Shared out here and not by LVGL's flex grow, whose versions round the
+     * rest differently: a computer showing this screen has another one. */
+    lv_obj_update_layout(console);
+    const int32_t span = lv_obj_get_content_width(console) + CP_S(1);
 
     for (int i = 0; i < kChannels; ++i) {
         Channel& ch = s_ch[i];
@@ -427,7 +431,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
         ch.strip = lv_obj_create(console);
         lv_obj_remove_style_all(ch.strip);
         lv_obj_set_height(ch.strip, LV_PCT(100));
-        lv_obj_set_flex_grow(ch.strip, 1);
+        lv_obj_set_width(ch.strip, (i + 1) * span / kChannels - i * span / kChannels - CP_S(1));
         lv_obj_set_style_bg_color(ch.strip, kStrip, 0);
         lv_obj_set_style_bg_opa(ch.strip, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(ch.strip, CP_S(2), 0);
