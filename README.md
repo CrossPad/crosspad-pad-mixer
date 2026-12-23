@@ -47,6 +47,7 @@ GPL-3.0-or-later — see [LICENSE](LICENSE).
 
 ## Changelog
 
+- **0.5.0**: `CrossPad --follow` on the computer shows this app where the CrossPad has it, also when it is opened late
 - **0.4.0**: sharp at any window size on the PC simulator (`--hires`)
 - **0.3.1**: fix: Back goes where the power click does
 - **0.3.0**: a meter beside each fader
