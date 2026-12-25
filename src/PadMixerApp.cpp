@@ -39,6 +39,8 @@
 #include "crosspad/pad/PadManager.hpp"
 #include "crosspad/platform/PlatformServices.hpp"
 #include "crosspad-gui/components/power_gesture.h"
+#include "crosspad-gui/twin/app_feed.h"
+#include "crosspad-gui/twin/place.h"
 #include "crosspad-gui/widgets/gui_helpers.h"
 
 #include "lvgl.h"
@@ -51,6 +53,8 @@
 // with a pointer. Snapshot whichever group was active before the app opened and
 // restore that, rather than a global launcher group that goes stale whenever the
 // launcher is rebuilt.
+namespace app_feed = crosspad_gui::app_feed;
+
 namespace {
 
 constexpr int kChannels = 16;
@@ -185,13 +189,70 @@ int32_t meter_steps(float peak)
     return (int32_t)((db - kMeterFloorDb) * (float)kMeterSteps / -kMeterFloorDb);
 }
 
+/* A computer that shows this CrossPad plays nothing: the meters are sent to it
+ * (crosspad-gui twin/app_feed.h). A byte whether the engine has any, then a
+ * u16 a pad, 4096 full scale. */
+constexpr float kFeedFull = 4096.0f;
+constexpr uint32_t kFeedAgainMs = 2000;      // at rest: the app there may have opened after the last one
+
+void show_elsewhere(const float (&peaks)[kChannels], bool have)
+{
+    static uint32_t told = 0, at = 0;
+    static bool moving = false;
+    if (!app_feed::wanted()) return;
+    uint8_t m[1 + kChannels * 2] = {(uint8_t)(have ? 1 : 0)};
+    bool any = false;
+    for (int i = 0; i < kChannels; ++i) {
+        const float v = peaks[i] * kFeedFull;
+        const uint16_t p = v >= 65535.0f ? 65535 : v > 0.0f ? (uint16_t)v : 0;
+        m[1 + i * 2] = (uint8_t)p;
+        m[2 + i * 2] = (uint8_t)(p >> 8);
+        any = any || p;
+    }
+    if (!any && !moving && told == app_feed::session() && lv_tick_elaps(at) < kFeedAgainMs) return;
+    if (!app_feed::send("PadMixer", m, sizeof(m))) return;
+    told = app_feed::session();
+    at = lv_tick_get();
+    moving = any;
+}
+
+#ifndef ESP_PLATFORM
+float s_fed[kChannels] = {};
+bool  s_fedHave = true;
+
+void take_meters(const uint8_t* d, size_t n, uint32_t)
+{
+    if (n != 1 + kChannels * 2) return;
+    s_fedHave = d[0] != 0;
+    for (int i = 0; i < kChannels; ++i) {
+        const float p = (float)(d[1 + i * 2] | (d[2 + i * 2] << 8)) / kFeedFull;
+        if (p > s_fed[i]) s_fed[i] = p;
+    }
+}
+#endif
+
+/// Where the app is, for a computer that shows it (crosspad-gui twin/place.h).
+void place(crosspad_gui::Place& p)
+{
+    int pad = s_selected;
+    p.num(pad, -1, kChannels - 1);
+    if (p.arrived()) select_channel(pad);
+}
+
 /// Each pad's peak since the last tick into its meter. A platform whose
 /// engine has no meters hides them.
 void update_meters()
 {
     auto* mix = crosspad::getPlatformServices().padMix;
     float peaks[kChannels] = {};
-    const bool have = mix && mix->takePeaks(peaks);
+    bool have = mix && mix->takePeaks(peaks);
+    show_elsewhere(peaks, have);
+#ifndef ESP_PLATFORM
+    if (app_feed::following()) {
+        have = s_fedHave;
+        for (int i = 0; i < kChannels; ++i) { peaks[i] = s_fed[i]; s_fed[i] = 0.0f; }
+    }
+#endif
     for (int i = 0; i < kChannels; ++i) {
         Channel& ch = s_ch[i];
         if (!ch.meter) continue;
@@ -217,10 +278,21 @@ void update_meters()
     }
 }
 
+/// Whether a level was set elsewhere: over MIDI, or in the kit of a CrossPad shown here.
+bool levels_moved(const crosspad::KitInfo& kit)
+{
+    const int32_t max = volume_max(&kit);
+    for (int i = 0; i < kChannels; ++i) {
+        const int32_t vol = kit.pads[i].volume;
+        if (lv_slider_get_value(s_ch[i].fader) != (vol < 0 ? 0 : vol > max ? max : vol)) return true;
+    }
+    return false;
+}
+
 void tick_cb(lv_timer_t*)
 {
     crosspad::KitInfo* kit = current_kit();
-    if ((kit ? kit->path : std::string()) != s_kitPath) sync_from_kit();
+    if ((kit ? kit->path : std::string()) != s_kitPath || (kit && levels_moved(*kit))) sync_from_kit();
     update_meters();
     if (!s_padLogic) return;
     const int hit = s_padLogic->takeHitPad();
@@ -347,6 +419,10 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     lv_obj_set_style_pad_column(console, CP_S(1), 0);
     lv_obj_set_flex_flow(console, LV_FLEX_FLOW_ROW);
     lv_obj_remove_flag(console, LV_OBJ_FLAG_SCROLLABLE);
+    /* Shared out here and not by LVGL's flex grow, whose versions round the
+     * rest differently: a computer showing this screen has another one. */
+    lv_obj_update_layout(console);
+    const int32_t span = lv_obj_get_content_width(console) + CP_S(1);
 
     for (int i = 0; i < kChannels; ++i) {
         Channel& ch = s_ch[i];
@@ -355,7 +431,7 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
         ch.strip = lv_obj_create(console);
         lv_obj_remove_style_all(ch.strip);
         lv_obj_set_height(ch.strip, LV_PCT(100));
-        lv_obj_set_flex_grow(ch.strip, 1);
+        lv_obj_set_width(ch.strip, (i + 1) * span / kChannels - i * span / kChannels - CP_S(1));
         lv_obj_set_style_bg_color(ch.strip, kStrip, 0);
         lv_obj_set_style_bg_opa(ch.strip, LV_OPA_COVER, 0);
         lv_obj_set_style_radius(ch.strip, CP_S(2), 0);
@@ -412,6 +488,10 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
     sync_from_kit();
     if (auto* mix = crosspad::getPlatformServices().padMix) mix->setMetering(true);
     s_timer = lv_timer_create(tick_cb, kTickMs, nullptr);
+#ifndef ESP_PLATFORM
+    if (app_feed::following()) app_feed::setReceiver(take_meters);
+#endif
+    crosspad_gui::Place::set(place);
 
     if (app) {
         app->setOnShow([](lv_obj_t*) {
@@ -427,6 +507,10 @@ lv_obj_t* PadMixer_create(lv_obj_t* parent, App* app)
 
 void PadMixer_destroy(lv_obj_t* root)
 {
+    crosspad_gui::Place::clear(place);
+#ifndef ESP_PLATFORM
+    if (app_feed::following()) app_feed::setReceiver(nullptr);
+#endif
     if (s_timer) {
         lv_timer_delete(s_timer);
         s_timer = nullptr;
